@@ -162,7 +162,15 @@ def find_screen(name):
 
 
 def target_screen():
-    return find_screen(TARGET_SCREEN)
+    """The screen named in the config, else TARGET_SCREEN, else the primary.
+
+    Qt's primary screen is not stable on Wayland: after sleep or a monitor
+    switching off, it can move to another output.
+    """
+
+    name = app_config["behaviour"].get("target_screen") or TARGET_SCREEN
+
+    return find_screen(name)
 
 
 # ============================================================
@@ -537,6 +545,29 @@ def restore_default_size():
     panel.restore_size()
 
 
+def restart_app():
+    """Quit this copy and start a new one, so startup settings are re-read.
+
+    Hotkeys and the panel are released first, and the instance lock before
+    the new copy starts, so the new copy does not see this one as running.
+    """
+
+    print("Restarting", flush=True)
+
+    panel.stop()
+    hotkeys.unload()
+
+    instance_lock.unlock()
+
+    QProcess.startDetached(
+        sys.executable,
+        [str(Path(__file__).resolve())],
+        str(Path(__file__).resolve().parent),
+    )
+
+    app.quit()
+
+
 class TrayMenu(QWidget):
     """Small popup placed next to the tray icon.
 
@@ -679,6 +710,10 @@ tray_menu = TrayMenu([
     (
         "Shortcuts and settings…",
         lambda: open_settings(),
+    ),
+    (
+        "Reload",
+        restart_app,
     ),
     (
         "Quit",

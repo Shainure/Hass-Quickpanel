@@ -14,7 +14,7 @@ It is a cut-down take on [HASS.Agent](https://github.com/LAB02-Research/HASS.Age
 ## Features
 
 - **Tray panel.** Left-click the tray icon to show or hide the Home Assistant panel. The panel appears just inside the taskbar, centred on the icon. The taskbar can be on any screen edge. On Windows the app finds the taskbar by itself; on Linux you set its edge and thickness in Settings.
-- **Tray menu.** Right-click for: Open Home Assistant, Restore Default Size, Shortcuts and settings, and Quit.
+- **Tray menu.** Right-click for: Open Home Assistant, Restore Default Size, Shortcuts and settings, Reload, and Quit. Reload restarts the app, so changes to the config file and to startup settings take effect. It is not a live reload: the panel closes and the shortcuts are registered again.
 - **Resizable panel.** Drag an edge to resize; the size is remembered. The tray panel cannot be resized from the taskbar's side, and a shortcut panel cannot be resized from the sides it is anchored to. Settings can also set the size exactly, restore the default size (900 × 650 px), or turn mouse resizing off.
 - **Persistent login.** The web session is kept between restarts.
 - **Global shortcuts.** Bind a key combination to an action on an entity. They work while any other application has focus.
@@ -88,6 +88,8 @@ Then start **HASS Companion** from the Start menu, or run `hass-companion.cmd` (
 
 ## Troubleshooting
 
+**The panel opens on the wrong screen (Linux).** With no screen chosen, the app uses the system's primary screen. On Wayland that screen can change after sleep, or when a monitor is switched off. To pin the panel to one screen, set `behaviour.target_screen` in the config file to the screen's name, for example `"DP-2"` (the name is shown by `kscreen-doctor -o`). Then use Reload from the tray menu. The name is only a preference: if that screen is not connected, the app falls back to the primary screen.
+
 For troubleshooting, turn on **Write a debug log file** in Settings → Behaviour. The app then writes its output to `app.log` in the cache folder (see Configuration), including every shortcut press it receives. The option is off by default, and with it off the app writes no log file. The log stays on your machine and is never sent anywhere. Turn it on, reproduce the problem, then check the log.
 
 ## Configuration and security
@@ -100,6 +102,8 @@ For troubleshooting, turn on **Write a debug log file** in Settings → Behaviou
 | Token, by default | KWallet | Windows Credential Manager |
 
 The settings file is outside the repository and is never committed.
+
+The file also has a `behaviour.target_screen` key (Linux and Windows): the name of the screen the panel and tray menu open on. Leave it empty to use the primary screen. It is not in Settings yet; edit the file, then use Reload from the tray menu.
 
 The Home Assistant access token is stored in the system's secret store by default for new setups. You can choose "Config file" instead in Settings → Home Assistant → Token stored in. In that case the token is in plain text in the config file, and any program running as your user can read it.
 

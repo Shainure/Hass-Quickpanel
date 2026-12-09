@@ -162,7 +162,15 @@ def find_screen(name):
 
 
 def target_screen():
-    return find_screen(TARGET_SCREEN)
+    """The screen named in the config, else TARGET_SCREEN, else the primary.
+
+    Qt's primary screen is not stable on Wayland: after sleep or a monitor
+    switching off, it can move to another output.
+    """
+
+    name = app_config["behaviour"].get("target_screen") or TARGET_SCREEN
+
+    return find_screen(name)
 
 
 # ============================================================

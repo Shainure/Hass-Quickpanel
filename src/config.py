@@ -50,6 +50,10 @@ def default_config():
             # backends.info.DETECTS_TASKBAR).
             "taskbar_edge": "top",
             "taskbar_thickness": 56,
+            # Screen name (e.g. "DP-2") the panel and tray menu use. Empty
+            # means Qt's primary screen, which can change after sleep or
+            # when a monitor is switched off (see main.target_screen).
+            "target_screen": "",
             "resize_enabled": True,
             # Caps the web page's memory (see browser_flags.py).
             "limit_browser_memory": info.DEFAULT_LIMIT_BROWSER_MEMORY,
