@@ -450,13 +450,19 @@ def default_click_point():
     )
 
 
-def place_at_position(name):
-    """Place the panel at one of the nine screen positions."""
+def place_at_position(name, screen_name=None):
+    """Place the panel at one of the nine screen positions.
 
-    edge, thickness = taskbar_settings()
+    screen_name, when given, is used instead of the pinned screen. A name
+    that is not connected falls back to the primary screen.
+    """
+
+    screen = find_screen(screen_name) if screen_name else target_screen()
+
+    edge, thickness = taskbar_settings(screen)
 
     left, top = placement.position_origin(
-        screen_tuple(target_screen()),
+        screen_tuple(screen),
         name,
         window.width(),
         window.height(),
@@ -464,7 +470,7 @@ def place_at_position(name):
         thickness,
     )
 
-    set_panel_origin(target_screen(), left, top)
+    set_panel_origin(screen, left, top)
 
 
 place_window(*default_click_point())
@@ -1014,7 +1020,7 @@ def watch_child_widgets():
             widget.setProperty("hass_watched", True)
 
 
-def show_panel(source, click=None, position=None):
+def show_panel(source, click=None, position=None, screen=None):
 
     global panel_opened_by, was_activated, allowed_edges, panel_position
     global reload_when_shown
@@ -1028,7 +1034,7 @@ def show_panel(source, click=None, position=None):
     if click is not None:
         place_window(*click)
     else:
-        place_at_position(position)
+        place_at_position(position, screen)
 
     watch_child_widgets()
 
@@ -1129,7 +1135,10 @@ def handle_command(line):
 
         else:
 
-            show_panel("shortcut", position=value)
+            # "NAME" or "NAME SCREEN": the screen is the one under the pointer.
+            name, _sep, screen = value.partition(" ")
+
+            show_panel("shortcut", position=name, screen=screen or None)
 
     elif command == "hide":
 

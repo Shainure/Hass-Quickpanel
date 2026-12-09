@@ -69,6 +69,16 @@ def shortcut_name(action_id, keys):
     return f"hcbind_{safe}_{digest}"
 
 
+def parse_point(x, y):
+    """(x, y) from the strings the KWin script sends, or None if they are bad."""
+
+    try:
+        return (int(x), int(y))
+
+    except ValueError:
+        return None
+
+
 def build_script(bindings):
     """bindings: list of (action_id, title, keys) -> KWin script text."""
 
@@ -84,10 +94,13 @@ def build_script(bindings):
             f"{json.dumps(title)}, "
             f"{json.dumps(keys)}, "
             "function () { "
+            # The pointer position, so a panel can open on the screen it is on.
+            "var p = workspace.cursorPos; "
             f"callDBus({json.dumps(SERVICE)}, "
             f"{json.dumps(OBJECT_PATH)}, "
             f"{json.dumps(SERVICE)}, "
-            f"\"RunAction\", {json.dumps(action_id)}); "
+            f"\"RunAction\", {json.dumps(action_id)}, "
+            "String(Math.round(p.x)), String(Math.round(p.y))); "
             "});"
         )
 
@@ -305,15 +318,15 @@ class _Adaptor(QDBusAbstractAdaptor):
 
         self._receiver = receiver
 
-    @Slot(str)
-    def RunAction(self, action_id):
+    @Slot(str, str, str)
+    def RunAction(self, action_id, x, y):
 
         print(
             f"Shortcut pressed: {action_id}",
             flush=True,
         )
 
-        self._receiver._on_run(action_id)
+        self._receiver._on_run(action_id, parse_point(x, y))
 
 
 class KWinHotkeys:

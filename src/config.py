@@ -54,6 +54,10 @@ def default_config():
             # means Qt's primary screen, which can change after sleep or
             # when a monitor is switched off (see main.target_screen).
             "target_screen": "",
+            # Where a panel opened by a shortcut goes: "pinned" (the screen
+            # above) or "mouse" (the screen the pointer is on). Panels opened
+            # from the tray icon always open on the icon's screen.
+            "shortcut_screen": "pinned",
             "resize_enabled": True,
             # Caps the web page's memory (see browser_flags.py).
             "limit_browser_memory": info.DEFAULT_LIMIT_BROWSER_MEMORY,

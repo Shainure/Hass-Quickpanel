@@ -304,7 +304,8 @@ class PanelProcess(QObject):
 
         self._write(f"show click {x} {y}")
 
-    def show_position(self, position):
+    def show_position(self, position, screen=None):
+        """Show at a position. screen (a name) overrides the pinned screen."""
 
         self._unload_timer.stop()
 
@@ -314,7 +315,12 @@ class PanelProcess(QObject):
 
         self.visible = True
 
-        self._write(f"show position {position}")
+        line = f"show position {position}"
+
+        if screen:
+            line += f" {screen}"
+
+        self._write(line)
 
     def hide(self):
 
@@ -520,7 +526,23 @@ def toggle_at(x, y):
         show_at(x, y)
 
 
-def toggle_position(position):
+def shortcut_screen_name(point):
+    """Screen for a shortcut-opened panel, or None to use the pinned screen.
+
+    With "mouse", that is the screen under the pointer when the shortcut was
+    pressed. Without a pointer position, or if no screen is there, the
+    pinned screen is used.
+    """
+
+    if app_config["behaviour"].get("shortcut_screen") != "mouse" or point is None:
+        return None
+
+    screen = QGuiApplication.screenAt(QPoint(*point))
+
+    return screen.name() if screen is not None else None
+
+
+def toggle_position(position, point=None):
 
     if panel.visible:
 
@@ -537,7 +559,7 @@ def toggle_position(position):
         )
         return
 
-    panel.show_position(position)
+    panel.show_position(position, shortcut_screen_name(point))
 
 
 def restore_default_size():
@@ -789,7 +811,7 @@ def on_session_restarted(attempt=0):
 
 
 hotkeys = hotkey_backend.Hotkeys(
-    lambda action_id: run_binding(action_id),
+    lambda action_id, point=None: run_binding(action_id, point),
     lambda: on_session_restarted(),
 )
 
@@ -799,13 +821,14 @@ def action_id_for(binding):
     return f"{binding['entity']}__{binding['action']}"
 
 
-def run_binding(action_id):
+def run_binding(action_id, point=None):
+    """Run a shortcut. point is the pointer position (x, y) when known."""
 
     entity_id, _sep, action = action_id.rpartition("__")
 
     if entity_id == ha_client.PANEL_DOMAIN:
 
-        toggle_position(action.split(":", 1)[-1])
+        toggle_position(action.split(":", 1)[-1], point)
         return
 
     cfg = app_config

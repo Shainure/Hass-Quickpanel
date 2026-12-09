@@ -20,7 +20,7 @@ from PySide6.QtCore import (
     QTimer,
     Qt,
 )
-from PySide6.QtGui import QKeySequence
+from PySide6.QtGui import QCursor, QKeySequence
 
 
 WM_HOTKEY = 0x0312
@@ -261,7 +261,11 @@ class WinHotkeys:
 
         print(f"Shortcut pressed: {action_id}", flush=True)
 
-        self._on_run(action_id)
+        # Qt's logical coordinates, which match the screens' geometry even
+        # when Windows scales the display.
+        point = QCursor.pos()
+
+        self._on_run(action_id, (point.x(), point.y()))
 
     def unload(self):
         """Release every key."""

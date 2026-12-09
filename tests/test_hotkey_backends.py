@@ -77,6 +77,18 @@ class LinuxScript(unittest.TestCase):
         self.assertIn('"RunAction"', script)
         self.assertIn('"light.x__toggle"', script)
 
+    def test_the_script_sends_the_pointer_position(self):
+        script = linux_hotkeys.build_script([
+            ("panel__toggle:center", "Panel", "Ctrl+Alt+2"),
+        ])
+        self.assertIn("workspace.cursorPos", script)
+        self.assertIn('"RunAction", "panel__toggle:center"', script)
+
+    def test_parse_point(self):
+        self.assertEqual(linux_hotkeys.parse_point("12", "-3"), (12, -3))
+        self.assertIsNone(linux_hotkeys.parse_point("x", "3"))
+        self.assertIsNone(linux_hotkeys.parse_point("", ""))
+
     def test_reserved_keys(self):
         self.assertIsNotNone(linux_hotkeys.reserved_reason("Ctrl+Alt+F1"))
         self.assertIsNotNone(linux_hotkeys.reserved_reason("Ctrl+Alt+Backspace"))

@@ -36,7 +36,7 @@ It is a cut-down take on [HASS.Agent](https://github.com/LAB02-Research/HASS.Age
   | Buttons, Input buttons | Press |
 
 - **First run.** The app asks for your Home Assistant address. You can change it later in Settings.
-- **Panel shortcut.** Bind a key combination to show or hide the panel at one of nine screen positions (corners, edges and centre), chosen on a 3×3 picker in Settings.
+- **Panel shortcut.** Bind a key combination to show or hide the panel at one of nine screen positions (corners, edges and centre), chosen on a 3×3 picker in Settings. The panel opens on the pinned screen, or on the screen the mouse pointer is on when the shortcut is pressed. Choose which in Settings → Behaviour. Panels opened from the tray icon always open on the icon's screen.
 - **Hidden panel uses no CPU.** A hidden panel is frozen, and wakes by itself when it is shown again.
 - **Behaviour (optional).** Stop the panel process after it is hidden, with a delay (default 5 s, 0 = immediately). This frees about 150 MB while hidden, and reopening takes a few seconds. Close the panel on an outside click, separately for panels opened from the tray icon and from a shortcut. All of these are off by default.
 - **Browser memory limit.** The Home Assistant page can use a lot of memory because the browser delays cleaning up. This Settings option caps how much memory the page's scripts may use, so the browser cleans up earlier and the panel uses less memory while open. It is on by default on Windows (512 MB) and off on Linux, and the value is adjustable, because the right limit depends on your dashboards: too low a limit makes the page use much more CPU or run out of memory. If the page runs out of memory, the panel reloads it, at most three times a minute. It takes effect when the panel next starts. Flags you set yourself in the `QTWEBENGINE_CHROMIUM_FLAGS` environment variable are kept, and a `--js-flags` there takes priority.
@@ -88,7 +88,7 @@ Then start **HASS Companion** from the Start menu, or run `hass-companion.cmd` (
 
 ## Troubleshooting
 
-**The panel opens on the wrong screen (Linux).** With no screen chosen, the app uses the system's primary screen. On Wayland that screen can change after sleep, or when a monitor is switched off. To pin the panel to one screen, set `behaviour.target_screen` in the config file to the screen's name, for example `"DP-2"` (the name is shown by `kscreen-doctor -o`). Then use Reload from the tray menu. The name is only a preference: if that screen is not connected, the app falls back to the primary screen.
+**The panel opens on the wrong screen.** With no screen pinned, the app uses the system's primary screen. On Wayland that screen can change after sleep, or when a monitor is switched off. Pin the panel to one screen in Settings → Behaviour → Pinned screen. If that screen is not connected, the app uses the primary screen instead. Settings also has "Shortcut panels open on", which can follow the mouse pointer instead of the pinned screen.
 
 For troubleshooting, turn on **Write a debug log file** in Settings → Behaviour. The app then writes its output to `app.log` in the cache folder (see Configuration), including every shortcut press it receives. The option is off by default, and with it off the app writes no log file. The log stays on your machine and is never sent anywhere. Turn it on, reproduce the problem, then check the log.
 
@@ -103,7 +103,7 @@ For troubleshooting, turn on **Write a debug log file** in Settings → Behaviou
 
 The settings file is outside the repository and is never committed.
 
-The file also has a `behaviour.target_screen` key (Linux and Windows): the name of the screen the panel and tray menu open on. Leave it empty to use the primary screen. It is not in Settings yet; edit the file, then use Reload from the tray menu.
+Settings → Behaviour sets the screens: `behaviour.target_screen` is the pinned screen (empty means the primary screen), and `behaviour.shortcut_screen` is `pinned` or `mouse`, for panels opened by a shortcut.
 
 The Home Assistant access token is stored in the system's secret store by default for new setups. You can choose "Config file" instead in Settings → Home Assistant → Token stored in. In that case the token is in plain text in the config file, and any program running as your user can read it.
 

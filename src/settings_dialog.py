@@ -4,7 +4,7 @@ import json
 from concurrent.futures import ThreadPoolExecutor
 
 from PySide6.QtCore import QObject, QSettings, Qt, Signal
-from PySide6.QtGui import QIcon, QKeySequence
+from PySide6.QtGui import QGuiApplication, QIcon, QKeySequence
 from constants import (
     DEFAULT_HEIGHT,
     DEFAULT_WIDTH,
@@ -514,6 +514,35 @@ class SettingsDialog(QDialog):
             self.taskbar_row.addWidget(self.taskbar_thickness)
             self.taskbar_row.addStretch(1)
 
+        # Which screen the panel opens on. Panels from the tray icon always
+        # open on the icon's screen; these apply to the others.
+        self.pinned_screen = QComboBox()
+        self.pinned_screen.setToolTip(
+            "The screen the panel opens on. If it is not connected, the "
+            "primary screen is used instead."
+        )
+        self._fill_screen_combo(behaviour.get("target_screen", ""))
+
+        self.shortcut_screen = QComboBox()
+        self.shortcut_screen.addItem("Pinned screen", "pinned")
+        self.shortcut_screen.addItem("Screen with the mouse pointer", "mouse")
+        self.shortcut_screen.setCurrentIndex(
+            self.shortcut_screen.findData(behaviour.get("shortcut_screen", "pinned"))
+        )
+        self.shortcut_screen.setToolTip(
+            "Where a panel opened by a shortcut goes. The mouse option uses the "
+            "screen the pointer is on when the shortcut is pressed. The panel "
+            "opened from the tray icon always opens on the icon's screen."
+        )
+
+        self.screen_row = QHBoxLayout()
+        self.screen_row.addWidget(QLabel("Pinned screen"))
+        self.screen_row.addWidget(self.pinned_screen)
+        self.screen_row.addSpacing(16)
+        self.screen_row.addWidget(QLabel("Shortcut panels open on"))
+        self.screen_row.addWidget(self.shortcut_screen)
+        self.screen_row.addStretch(1)
+
         delay_row = QHBoxLayout()
         delay_row.addWidget(QLabel("Unload after"))
         delay_row.addWidget(self.unload_delay)
@@ -576,6 +605,8 @@ class SettingsDialog(QDialog):
         if self.taskbar_row is not None:
             layout.addLayout(self.taskbar_row)
             layout.addWidget(self._divider())
+        layout.addLayout(self.screen_row)
+        layout.addWidget(self._divider())
         layout.addLayout(size_row)
         layout.addWidget(self.resize_check)
         layout.addWidget(self._divider())
@@ -637,6 +668,8 @@ class SettingsDialog(QDialog):
         if self.taskbar_row is not None:
             self.taskbar_edge.currentIndexChanged.connect(self._update_dirty)
             self.taskbar_thickness.valueChanged.connect(self._update_dirty)
+        self.pinned_screen.currentIndexChanged.connect(self._update_dirty)
+        self.shortcut_screen.currentIndexChanged.connect(self._update_dirty)
         self.width_spin.valueChanged.connect(self._update_dirty)
         self.restore_size_button.clicked.connect(self._restore_default_size)
         self.height_spin.valueChanged.connect(self._update_dirty)
@@ -723,6 +756,43 @@ class SettingsDialog(QDialog):
 
         self._update_dirty()
 
+    def _fill_screen_combo(self, saved):
+        """Connected screens, the primary screen first, then the saved one.
+
+        The saved screen is listed even when it is not connected, so that
+        saving the dialog does not silently change it.
+        """
+
+        self.pinned_screen.addItem("Primary screen (fallback)", "")
+
+        for screen in QGuiApplication.screens():
+
+            geometry = screen.geometry()
+
+            self.pinned_screen.addItem(
+                f"{screen.name()} ({geometry.width()} × {geometry.height()})",
+                screen.name(),
+            )
+
+        index = self.pinned_screen.findData(saved)
+
+        if saved and index < 0:
+
+            self.pinned_screen.addItem(
+                f"{saved} (not connected, primary screen used)", saved
+            )
+
+            index = self.pinned_screen.count() - 1
+
+        self.pinned_screen.setCurrentIndex(max(index, 0))
+
+    def _screen_state(self):
+
+        return {
+            "target_screen": self.pinned_screen.currentData(),
+            "shortcut_screen": self.shortcut_screen.currentData(),
+        }
+
     def _taskbar_state(self):
 
         if self.taskbar_row is None:
@@ -746,6 +816,7 @@ class SettingsDialog(QDialog):
             ),
             "behaviour": {
                 **self._taskbar_state(),
+                **self._screen_state(),
                 "unload_when_hidden": self.unload_check.isChecked(),
                 "unload_delay": self.unload_delay.value(),
                 "close_on_outside": {
