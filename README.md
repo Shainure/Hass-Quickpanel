@@ -19,7 +19,8 @@ It is a cut-down take on [HASS.Agent](https://github.com/LAB02-Research/HASS.Age
 - **Tray menu.** Right-click for: Open Home Assistant, Restore Default Size, Shortcuts and settings, Reload, and Quit. Reload restarts the app, so changes to the config file and to startup settings take effect. It is not a live reload: the panel closes and the shortcuts are registered again.
 - **Resizable panel.** Drag an edge to resize; the size is remembered. The tray panel cannot be resized from the taskbar's side, and a shortcut panel cannot be resized from the sides it is anchored to. Settings can also set the size exactly, restore the default size (900 × 650 px), or turn mouse resizing off.
 - **Persistent login.** The web session is kept between restarts.
-- **Export and restore settings.** Settings → Export settings writes one small JSON file with your shortcuts and options. Settings → Restore from file reads it back. The file works on Linux and Windows. You choose which parts to restore, and each part is restored on its own. Each entity shortcut can be ticked or left out. Shortcuts can be appended (the default: your existing shortcuts are kept, and duplicates are skipped) or overridden (all entity shortcuts are replaced by the ticked ones in the file). Before a restore changes anything, your saved settings are copied to a backup file in the `backups` folder of the settings folder (the newest 10 are kept). The access token is never included in exports or backups. If a restore would change the Home Assistant address while a token is set, the restore dialog warns first, shows the new address, and keeps Restore disabled for 3 seconds. You can tick "Clear my access token" to remove the token before the restore. A restore fills the Settings form, and nothing is saved until you press Save.
+- **Version.** Settings shows the version and build under the window, for example `v1.1.0 (7daca74.b3)`. The tray tooltip shows the same. A source checkout shows `dev`.
+- **Export and restore settings.** Settings → Export settings writes one small JSON file, named with the date and time (for example `hass-quickpanel-settings-20261210-143005.json`), with your shortcuts and options. Settings → Restore from file reads it back. The file works on Linux and Windows. You choose which parts to restore, and each part is restored on its own. Each entity shortcut can be ticked or left out. Shortcuts can be appended (the default: your existing shortcuts are kept, and duplicates are skipped) or overridden (all entity shortcuts are replaced by the ticked ones in the file). Before a restore changes anything, your saved settings are copied to a backup file in the `backups` folder of the settings folder (the newest 10 are kept). The access token is never included in exports or backups. If a restore would change the Home Assistant address while a token is set, the restore dialog warns first, shows the new address, and keeps Restore disabled for 3 seconds. You can tick "Clear my access token" to remove the token before the restore. A restore fills the Settings form, and nothing is saved until you press Save.
 - **Global shortcuts.** Bind a key combination to an action on an entity. They work while any other application has focus.
   - Linux: shortcuts are registered by a small KWin script. `Ctrl+Alt+F1` to `F12` and `Ctrl+Alt+Backspace` are reserved by Linux and cannot be used.
   - Windows: shortcuts are registered with Windows (`RegisterHotKey`). `Ctrl+Alt+Del` and `Win+L` are reserved by Windows and cannot be used.
@@ -64,9 +65,9 @@ Both systems need a Home Assistant instance. For normal use, signing in to Home 
 
 **Windows installers.** Two setup programs are published with each release:
 - `HASS-Quickpanel-Online-Setup-<version>.exe` is small. Setup downloads Python 3.12 and PySide6 while it installs (about 700 MB, several minutes, needs internet). Setup asks whether to download them, or to use a Python 3.12 already on this computer. If you choose your own Python, it must stay installed, because the program uses it.
-- `HASS-Quickpanel-Setup-<version>.exe` (about 170 MB) includes Python and PySide6, so it works without internet.
+- `HASS-Quickpanel-Setup-<version>.exe` (about 180 MB) includes Python and PySide6, so it works without internet.
 
-Both install per user, without administrator rights, and both update an existing install in place. Settings and the login are kept. An update keeps the Python runtime that is already in place.
+Both install per user, without administrator rights, and both update an existing install in place. Settings and the login are kept. An update keeps the Python runtime that is already in place. If HASS Quickpanel is running, setup asks before closing it; a silent update closes it without asking.
 
 Silent install for the online setup: `/RUNTIME=download` (default) or `/RUNTIME=existing /PYTHON="C:\path\to\python.exe"`.
 
@@ -108,11 +109,17 @@ If the old app is still running, the new one stops with a message. Quit HASS Com
 2. Delete the repository folder and `~/.local/share/applications/hass_quickpanel.desktop`.
 3. Optional leftovers: `~/.config/hass-quickpanel` (settings), `~/.cache/hass-quickpanel` (cache and log), `~/.local/share/hass-quickpanel` (browser login data), the HASS entry in KWallet (KWalletManager, folder "HASS Companion", the token), and the `hcbind_*` entries in the `[kwin]` section of `~/.config/kglobalshortcutsrc`.
 
-**Windows**
+**Windows (installed with the setup program)**
+1. Open Settings → Apps → Installed apps, choose HASS Quickpanel, and select Uninstall (or run `unins000.exe` in the install folder, `%LOCALAPPDATA%\Programs\HASS Quickpanel`).
+2. The uninstaller closes the app, removes the program files, the Start Menu entry and the autostart entry. It then asks whether to also delete your settings, shortcuts, Home Assistant login and cache. The default is No, which keeps them for a later install.
+3. A token saved in Credential Manager is kept unless you remove it: `cmdkey /delete:HASSCompanion/HomeAssistantToken`.
+
+**Windows (installed from the repository with `install.cmd`)**
 1. Turn off "Start HASS Quickpanel when I log in" in Settings, then quit the app from the tray menu.
 2. Delete the repository folder and the Start Menu shortcut `HASS Quickpanel` (in `%APPDATA%\Microsoft\Windows\Start Menu\Programs`).
-3. Remove the saved token, if you kept it in Credential Manager: `cmdkey /delete:HASSCompanion/HomeAssistantToken`.
-4. Optional leftovers: `%APPDATA%\hass-quickpanel` (settings), `%LOCALAPPDATA%\hass-quickpanel` (cache and log and browser data in `data`), and the registry key `HKEY_CURRENT_USER\Software\HASS Quickpanel` if present.
+3. Remove the value `HASS Quickpanel` from `HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run`, if it is still there.
+4. Remove the saved token: `cmdkey /delete:HASSCompanion/HomeAssistantToken`.
+5. Optional leftovers: `%APPDATA%\hass-quickpanel` (settings), `%LOCALAPPDATA%\hass-quickpanel` (cache, log, and browser data in `data`).
 
 ## Troubleshooting
 
