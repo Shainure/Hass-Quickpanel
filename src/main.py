@@ -1,4 +1,4 @@
-"""HASS Companion, tray process.
+"""HASS Quickpanel, tray process.
 
 Owns the tray icon, the tray menu, Settings, the global shortcuts and the
 config. The Home Assistant panel runs in a separate process (panel.py),
@@ -36,11 +36,11 @@ from PySide6.QtCore import (
     QObject,
     QProcess,
     QProcessEnvironment,
-    QSettings,
     QTimer,
     QPoint,
     Qt,
     Signal,
+    Slot,
 )
 
 from PySide6.QtGui import (
@@ -69,13 +69,16 @@ from constants import (
     MENU_WIDTH,
     TARGET_SCREEN,
 )
-from constants import APP_NAME, ORG_NAME
+from constants import APP_NAME
+import version
 from backends import autostart
 from backends import hotkeys as hotkey_backend
 from backends import tray as tray_backend
 from backends import window as window_backend
 import browser_flags
+import migrate
 import placement
+import state
 from settings_dialog import SettingsDialog
 from url_dialog import UrlDialog
 
@@ -84,10 +87,46 @@ PANEL_SCRIPT = Path(__file__).resolve().parent / "panel.py"
 
 ASSETS_DIR = Path(__file__).resolve().parent.parent / "assets"
 
-FALLBACK_ICON = ASSETS_DIR / "hass-companion.svg"
+FALLBACK_ICON = ASSETS_DIR / "hass-quickpanel.svg"
 
 # What starts the app (used for the menu entry and for starting with the system).
-LAUNCHER = Path(__file__).resolve().parent.parent / "hass-companion"
+LAUNCHER = Path(__file__).resolve().parent.parent / "hass-quickpanel"
+
+# ============================================================
+# Move from the old name
+# ============================================================
+
+# Settings, browser login data and the autostart entry move from the old
+# "HASS Companion" folders once. A running old instance stops this start,
+# so its files are not moved underneath it (see migrate.py).
+try:
+
+    old_locations, new_locations = migrate.locations()
+
+    migrate.run(old_locations, new_locations)
+
+    info.migrate_legacy_entries()
+
+    autostart.migrate_legacy(
+        exec_path=str(LAUNCHER),
+        icon_path=str(FALLBACK_ICON),
+    )
+
+except migrate.OldInstanceRunning:
+
+    print(
+        "HASS Companion (the old name) is still running. Quit it from its "
+        "tray menu, then start HASS Quickpanel again.",
+        flush=True,
+    )
+
+    sys.exit(1)
+
+except Exception as exc:
+
+    # Nothing is deleted unless it was moved, so the old files are still there.
+    print(f"Moving from the old name failed: {exc}", flush=True)
+
 
 # Settings from config.json. The token stays in this process.
 app_config = config.load()
@@ -110,10 +149,10 @@ app = QApplication(sys.argv)
 
 app.setApplicationName(APP_NAME)
 app.setApplicationDisplayName(APP_NAME)
-app.setOrganizationName(ORG_NAME)
 info.configure_app(app)
 app.setQuitOnLastWindowClosed(False)
 app.setWindowIcon(QIcon(str(current_icon_path())))
+
 
 # One tray process per user. The lock is released when the process exits,
 # also after a crash.
@@ -127,7 +166,7 @@ instance_lock.setStaleLockTime(0)
 
 if not instance_lock.tryLock(0):
 
-    print("HASS Companion is already running", flush=True)
+    print("HASS Quickpanel is already running", flush=True)
 
     sys.exit(0)
 
@@ -136,10 +175,7 @@ if not instance_lock.tryLock(0):
 # Persistent settings
 # ============================================================
 
-settings = QSettings(
-    ORG_NAME,
-    APP_NAME,
-)
+settings = state.open_settings()
 
 
 # ============================================================
@@ -337,7 +373,7 @@ class PanelProcess(QObject):
 
             self._write(f"resize {width} {height}")
 
-        settings = QSettings(ORG_NAME, APP_NAME)
+        settings = state.open_settings()
         settings.setValue("window/width", width)
         settings.setValue("window/height", height)
         settings.sync()
@@ -350,7 +386,7 @@ class PanelProcess(QObject):
 
             return
 
-        settings = QSettings(ORG_NAME, APP_NAME)
+        settings = state.open_settings()
         settings.setValue("window/width", DEFAULT_WIDTH)
         settings.setValue("window/height", DEFAULT_HEIGHT)
         settings.sync()
@@ -499,7 +535,7 @@ def show_at(x, y):
 
     global last_click
 
-    if not app_config["ha_url"]:
+    if not ha_client.is_web_address(app_config["ha_url"]):
 
         ask_url_then(lambda: show_at(x, y))
         return
@@ -550,7 +586,7 @@ def toggle_position(position, point=None):
 
         return
 
-    if not app_config["ha_url"]:
+    if not ha_client.is_web_address(app_config["ha_url"]):
 
         print(
             "Panel shortcut ignored: no Home Assistant URL set",
@@ -749,8 +785,8 @@ tray_menu = TrayMenu([
 # ============================================================
 
 tray = tray_backend.TrayItem(
-    "hass-companion",
-    APP_NAME,
+    "hass-quickpanel",
+    f"{APP_NAME} {version.label()}",
     str(current_icon_path()),
 )
 
@@ -768,6 +804,115 @@ tray.context_requested.connect(
 # ============================================================
 
 script_executor = ThreadPoolExecutor(max_workers=2)
+
+# How often the entity list is fetched again while the app runs.
+ENTITY_CHECK_SECONDS = 300
+
+# Entity ids Home Assistant reported as present; None until a check worked.
+known_entities = None
+
+# Entities that Home Assistant does not have. Their shortcuts stay saved, but
+# they are not registered, so a press cannot fail without anyone seeing it.
+missing_entities = set()
+
+
+class _Bridge(QObject):
+    """Carries results from worker threads to the UI thread (queued)."""
+
+    notice = Signal(str, str)
+    entities_known = Signal(object)
+
+    @Slot(str, str)
+    def _show_notice(self, title, text):
+        tray_backend.notify(title, text)
+
+    @Slot(object)
+    def _entities_received(self, known):
+        check_entities(known)
+
+
+bridge = _Bridge()
+bridge.notice.connect(bridge._show_notice)
+bridge.entities_known.connect(bridge._entities_received)
+
+
+def _binding_label(entity_id):
+
+    for binding in app_config["bindings"]:
+        if binding["entity"] == entity_id:
+            return binding.get("name") or entity_id
+
+    return entity_id
+
+
+def refresh_missing():
+    """Work out which saved bindings point at entities Home Assistant lacks.
+
+    Returns True when the set changed. The caller re-registers shortcuts."""
+
+    global missing_entities
+
+    if known_entities is None:
+        return False
+
+    wanted = {
+        binding["entity"]
+        for binding in app_config["bindings"]
+        if binding["entity"] != ha_client.PANEL_DOMAIN
+    }
+
+    new_missing = wanted - known_entities
+
+    if new_missing == missing_entities:
+        return False
+
+    missing_entities = new_missing
+
+    if missing_entities:
+        print(
+            "Not in Home Assistant, not registered: "
+            + ", ".join(sorted(missing_entities)),
+            file=sys.stderr,
+            flush=True,
+        )
+
+    return True
+
+
+def check_entities(known):
+    """Record the entities Home Assistant reported. None means it could not be asked."""
+
+    global known_entities
+
+    if known is None:
+        return
+
+    known_entities = set(known)
+
+    if refresh_missing():
+        apply_shortcuts()
+
+
+def fetch_known_entities():
+    """Ask Home Assistant which entities exist (worker thread)."""
+
+    cfg = app_config
+
+    if not cfg["ha_url"] or not cfg["token"]:
+        return
+
+    try:
+        entities = ha_client.list_entities(
+            cfg["ha_url"],
+            cfg["token"],
+            follow_redirects=cfg.get("follow_redirects", False),
+        )
+
+    except ha_client.HAError as exc:
+        print(f"Could not check entities: {exc}", file=sys.stderr, flush=True)
+        return
+
+    bridge.entities_known.emit({item["entity_id"] for item in entities})
 
 # After a restart of whatever holds the shortcuts (KWin on Linux) they are
 # gone, and it can take a while before the new one accepts them.
@@ -826,12 +971,26 @@ def run_binding(action_id, point=None):
 
     entity_id, _sep, action = action_id.rpartition("__")
 
+    # The D-Bus call can come from any process in the session. Run only what
+    # a saved binding asks for, so an arbitrary entity or service is never called.
     if entity_id == ha_client.PANEL_DOMAIN:
 
-        toggle_position(action.split(":", 1)[-1], point)
+        position = action.split(":", 1)[-1]
+
+        if position not in ha_client.POSITION_CODES:
+            print(f"Refused unknown panel action: {action_id}", file=sys.stderr, flush=True)
+            return
+
+        toggle_position(position, point)
+        return
+
+    if not any(action_id_for(item) == action_id for item in app_config["bindings"]):
+        print(f"Refused action with no saved binding: {action_id}", file=sys.stderr, flush=True)
         return
 
     cfg = app_config
+
+    label = _binding_label(entity_id)
 
     if not cfg["token"]:
 
@@ -839,6 +998,10 @@ def run_binding(action_id, point=None):
             f"Cannot run {entity_id}: no access token set",
             file=sys.stderr,
             flush=True,
+        )
+        bridge.notice.emit(
+            f"{label} did not run",
+            "No access token is set. Add one in Settings.",
         )
         return
 
@@ -866,6 +1029,19 @@ def run_binding(action_id, point=None):
                 file=sys.stderr,
                 flush=True,
             )
+            bridge.notice.emit(f"{label} did not run", str(exc))
+
+        except Exception as exc:  # a worker error must not vanish silently
+
+            print(
+                f"{action} on {entity_id} failed: {exc!r}",
+                file=sys.stderr,
+                flush=True,
+            )
+            bridge.notice.emit(
+                f"{label} did not run",
+                "Unexpected error, see the app log.",
+            )
 
     script_executor.submit(work)
 
@@ -880,6 +1056,9 @@ def apply_shortcuts():
     for binding in app_config["bindings"]:
 
         if not binding.get("keys") or not binding.get("enabled", True):
+            continue
+
+        if binding["entity"] in missing_entities:
             continue
 
         domain = binding["entity"].split(".", 1)[0]
@@ -915,13 +1094,14 @@ def apply_shortcuts():
 
 def save_app_config(new_config):
 
-    global app_config
+    global app_config, known_entities, missing_entities
 
     old_url = app_config["ha_url"]
+    old_token = app_config["token"]
 
     old_flags = browser_flags.build(app_config["behaviour"])
 
-    # The size is kept in QSettings, where the panel reads it.
+    # The size is kept in the state file, where the panel reads it.
     size = new_config.pop("window_size", None)
 
     autostart.set_enabled(
@@ -940,6 +1120,14 @@ def save_app_config(new_config):
     # Raises if the token cannot be saved (for example Credential Manager refused).
     config.save(app_config)
 
+    if (app_config["ha_url"], app_config["token"]) != (old_url, old_token):
+
+        # The old entity list was for the old server; ask the new one.
+        known_entities = None
+        missing_entities = set()
+        script_executor.submit(fetch_known_entities)
+
+    refresh_missing()
     apply_shortcuts()
 
     panel.push_config()
@@ -981,6 +1169,7 @@ def open_settings():
     settings_dialog = SettingsDialog(
         copy.deepcopy(app_config),
         save_app_config,
+        on_entities=check_entities,
     )
 
     # Free the dialog's widgets when it closes; it is rebuilt on next open.
@@ -1010,6 +1199,15 @@ autostart.set_enabled(
 )
 
 apply_shortcuts()
+
+script_executor.submit(fetch_known_entities)
+
+# Re-check now and then, so a renamed entity that comes back is registered
+# again without a restart.
+entity_timer = QTimer()
+entity_timer.setInterval(ENTITY_CHECK_SECONDS * 1000)
+entity_timer.timeout.connect(lambda: script_executor.submit(fetch_known_entities))
+entity_timer.start()
 
 sys.exit(
     app.exec()

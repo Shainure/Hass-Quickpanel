@@ -1,5 +1,5 @@
 #!/bin/sh
-# Sets up HASS Companion from this folder: checks the system packages,
+# Sets up HASS Quickpanel from this folder: checks the system packages,
 # creates the Python environment, builds the layer-shell bridge and adds
 # the application menu entry. Run it from anywhere: ./install.sh
 #
@@ -36,18 +36,21 @@ g++ -std=c++17 -shared -fPIC "$ROOT/src/backends/linux/layershell_bridge.cpp" \
     $(pkg-config --cflags --libs Qt6Gui) -I/usr/include \
     -lLayerShellQtInterface -o "$ROOT/libhass_layershell.so"
 
-chmod +x "$ROOT/hass-companion"
+chmod +x "$ROOT/hass-quickpanel"
 
 echo "Adding the application menu entry..."
 DESKTOP_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
 mkdir -p "$DESKTOP_DIR"
-cat > "$DESKTOP_DIR/hass_companion.desktop" <<DESKTOP
+# The entry the old name wrote is replaced by this one.
+rm -f "$DESKTOP_DIR/hass_companion.desktop"
+
+cat > "$DESKTOP_DIR/hass_quickpanel.desktop" <<DESKTOP
 [Desktop Entry]
 Type=Application
-Name=HASS Companion
+Name=HASS Quickpanel
 Comment=Home Assistant companion panel and shortcuts
-Exec=$ROOT/hass-companion
-Icon=$ROOT/assets/hass-companion.svg
+Exec=$ROOT/hass-quickpanel
+Icon=$ROOT/assets/hass-quickpanel.svg
 Terminal=false
 StartupNotify=false
 Categories=Network;Utility;
@@ -58,5 +61,5 @@ if command -v kbuildsycoca6 >/dev/null 2>&1; then
 fi
 
 echo
-echo "Done. Start \"HASS Companion\" from the application menu, or run:"
-echo "  $ROOT/hass-companion"
+echo "Done. Start \"HASS Quickpanel\" from the application menu, or run:"
+echo "  $ROOT/hass-quickpanel"

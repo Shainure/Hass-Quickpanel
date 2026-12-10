@@ -10,6 +10,8 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+import ha_client
+
 
 ICON_PATH = "/static/icons/favicon-192x192.png"
 
@@ -37,7 +39,7 @@ def get(url):
     Returns None when there is no URL or the icon cannot be fetched.
     """
 
-    if not url:
+    if not ha_client.is_web_address(url):
         return None
 
     path = cache_path(url)

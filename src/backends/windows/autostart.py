@@ -1,4 +1,4 @@
-"""Start HASS Companion when the user signs in (HKCU Run key).
+"""Start HASS Quickpanel when the user signs in (HKCU Run key).
 
 Writes or removes one value under
 HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Run.
@@ -11,7 +11,10 @@ from pathlib import Path
 
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 
-VALUE_NAME = "HASS Companion"
+VALUE_NAME = "HASS Quickpanel"
+
+# Written by earlier versions under the old name (see migrate_legacy).
+LEGACY_VALUE_NAME = "HASS Companion"
 
 # src/main.py: this file is src/backends/windows/autostart.py.
 MAIN_SCRIPT = Path(__file__).resolve().parents[2] / "main.py"
@@ -61,3 +64,24 @@ def set_enabled(enabled, exec_path=None, icon_path=None):
                 winreg.DeleteValue(key, VALUE_NAME)
             except FileNotFoundError:
                 pass
+
+
+def migrate_legacy(exec_path=None, icon_path=None):
+    """Move a Run entry the old name wrote to the new name, keeping it on."""
+
+    import winreg
+
+    try:
+
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as key:
+
+            try:
+                winreg.QueryValueEx(key, LEGACY_VALUE_NAME)
+            except FileNotFoundError:
+                return
+
+            winreg.SetValueEx(key, VALUE_NAME, 0, winreg.REG_SZ, _command())
+            winreg.DeleteValue(key, LEGACY_VALUE_NAME)
+
+    except FileNotFoundError:
+        return

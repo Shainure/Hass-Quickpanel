@@ -5,6 +5,8 @@ and ContextMenu, so this registers our own item on the session bus.
 """
 
 import os
+import shutil
+import subprocess
 
 from PySide6.QtCore import (
     ClassInfo,
@@ -166,3 +168,25 @@ class TrayItem(QObject):
                 "StatusNotifierWatcher: "
                 f"{reply.errorMessage()}"
             )
+
+
+
+def notify(title, text):
+    """Show a desktop notification with notify-send (libnotify).
+
+    Failures are printed, never raised: the notice is a courtesy."""
+
+    tool = shutil.which("notify-send")
+
+    if tool is None:
+        print(f"Notification not shown (no notify-send): {title}: {text}", flush=True)
+        return
+
+    try:
+        subprocess.run(
+            [tool, "--app-name=HASS Quickpanel", "--expire-time=8000", "--", title, text],
+            timeout=5,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        print(f"Notification failed: {exc}", flush=True)

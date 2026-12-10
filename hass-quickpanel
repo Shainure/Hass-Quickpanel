@@ -1,0 +1,10 @@
+#!/bin/sh
+# Starts HASS Quickpanel. From the repository it uses the project's virtual
+# environment; from a system package (no .venv) it uses the system Python.
+DIR="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
+if [ -x "$DIR/.venv/bin/python" ]; then
+    PY="$DIR/.venv/bin/python"
+else
+    PY="python3"
+fi
+exec "$PY" "$DIR/src/main.py" "$@"

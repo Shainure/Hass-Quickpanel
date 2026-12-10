@@ -3,3 +3,5 @@ libhass_layershell.so
 __pycache__/
 layershell_test
 CLAUDE.md
+dist/
+build/

@@ -99,6 +99,22 @@ PLAIN_HTTP_WARNING = (
 )
 
 
+ADDRESS_ERROR = "Enter a full address starting with http:// or https://"
+
+
+def is_web_address(url):
+    """True for an http:// or https:// address with a host.
+
+    Any other scheme (file:, ftp:, javascript: ...) is refused everywhere the
+    address is used: the token is only ever sent over HTTP(S), and the panel
+    only ever loads a web page.
+    """
+
+    parsed = urlparse(url or "")
+
+    return parsed.scheme in ("http", "https") and bool(parsed.hostname)
+
+
 def plain_http_risk(url):
     """True for an http:// address that is not clearly on a private network.
 
@@ -166,6 +182,9 @@ def _open(request, follow_redirects):
 
 def _request(base_url, token, method, path, body=None, follow_redirects=False):
 
+    if not is_web_address(base_url):
+        raise HAError(ADDRESS_ERROR)
+
     data = None
 
     if body is not None:
@@ -185,7 +204,15 @@ def _request(base_url, token, method, path, body=None, follow_redirects=False):
 
         with _open(request, follow_redirects) as response:
 
-            return json.loads(response.read() or b"null")
+            body = response.read()
+
+        try:
+            return json.loads(body or b"null")
+        except ValueError as exc:
+            # For example a login page from a proxy, sent with status 200.
+            raise HAError(
+                "Home Assistant sent an answer that is not JSON"
+            ) from exc
 
     except urllib.error.HTTPError as exc:
 
@@ -195,9 +222,30 @@ def _request(base_url, token, method, path, body=None, follow_redirects=False):
 
     except urllib.error.URLError as exc:
 
+        if isinstance(exc.reason, TimeoutError):
+            raise HAError(_no_answer_text()) from exc
+
         raise HAError(
             f"cannot reach Home Assistant: {exc.reason}"
         ) from exc
+
+    # A read that stalls after the connection is made is not wrapped in
+    # URLError, so it arrives here. Without this it would escape the
+    # worker thread and nothing would be reported.
+    except TimeoutError as exc:
+
+        raise HAError(_no_answer_text()) from exc
+
+    except OSError as exc:
+
+        raise HAError(f"connection failed: {exc}") from exc
+
+
+def _no_answer_text():
+
+    return (
+        f"Home Assistant did not answer within {TIMEOUT_SECONDS} seconds"
+    )
 
 
 def domain_of(entity_id):
@@ -285,9 +333,7 @@ def check_connection(base_url, token, follow_redirects=False):
     Step 2 sends the token to /api/, which answers 200 when it is valid.
     """
 
-    parsed = urlparse(base_url)
-
-    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+    if not is_web_address(base_url):
 
         return False, "The URL must start with http:// or https://"
 

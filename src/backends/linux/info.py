@@ -1,5 +1,7 @@
 """Facts and start-up hooks that differ on Linux."""
 
+from pathlib import Path
+
 from . import desktop_entry
 
 NAME = "linux"
@@ -19,10 +21,16 @@ def configure_app(app):
     """Called once per process, right after QApplication exists."""
 
     # KDE delivers global shortcuts and groups windows by this name.
-    app.setDesktopFileName("hass_companion.desktop")
+    app.setDesktopFileName(desktop_entry.COMPONENT_NAME)
 
 
 def on_tray_start(exec_path, icon_path):
     """Called by the tray process on start: keep the menu entry current."""
 
     desktop_entry.ensure(exec_path=exec_path, icon_path=icon_path)
+
+
+def migrate_legacy_entries():
+    """Remove the menu entry the old name wrote (see migrate.py)."""
+
+    desktop_entry.remove_legacy()

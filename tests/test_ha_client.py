@@ -1,7 +1,7 @@
 import json
 import threading
 import unittest
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer
 
 import helpers  # noqa: F401
 
@@ -108,6 +108,27 @@ class Requests(unittest.TestCase):
         self.assertFalse(ok)
 
 
+class WebAddress(unittest.TestCase):
+
+    def test_only_http_and_https_with_a_host_count(self):
+
+        for good in ("http://homeassistant:8123", "https://ha.example/path"):
+            self.assertTrue(ha_client.is_web_address(good), good)
+
+        for bad in ("", None, "file:///etc/passwd", "ftp://ha.example",
+                    "javascript:alert(1)", "ha.example", "https://", "//ha.example"):
+            self.assertFalse(ha_client.is_web_address(bad), bad)
+
+    def test_a_request_to_another_scheme_is_refused_before_any_connection(self):
+
+        with self.assertRaises(ha_client.HAError):
+            ha_client.list_entities("file:///etc", "token")
+
+        self.assertEqual(
+            ha_client.check_connection("ftp://ha.example", "token")[0], False
+        )
+
+
 class PlainHttpRisk(unittest.TestCase):
 
     def test_addresses_that_warn(self):
@@ -125,3 +146,65 @@ class PlainHttpRisk(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class StalledAnswer(unittest.TestCase):
+    """A server that accepts the request and then never answers in time."""
+
+    def setUp(self):
+
+        class Stall(BaseHTTPRequestHandler):
+
+            def do_POST(self):
+                self.rfile.read(int(self.headers.get("Content-Length", 0)))
+                threading.Event().wait(3)
+                self.send_response(200)
+                self.end_headers()
+
+            def log_message(self, *args):
+                pass
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Stall)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.base = f"http://127.0.0.1:{self.server.server_address[1]}"
+
+        self._old_timeout = ha_client.TIMEOUT_SECONDS
+        ha_client.TIMEOUT_SECONDS = 0.5
+
+    def tearDown(self):
+        ha_client.TIMEOUT_SECONDS = self._old_timeout
+        self.server.shutdown()
+        self.server.server_close()
+
+    def test_a_stalled_answer_becomes_an_ha_error(self):
+        with self.assertRaises(ha_client.HAError) as caught:
+            ha_client.call_action(self.base, "TOKEN", "light.kitchen", "toggle")
+        self.assertIn("did not answer", str(caught.exception))
+
+
+class NotJsonAnswer(unittest.TestCase):
+    """A proxy login page answered with status 200 is reported, not raised raw."""
+
+    def test_a_html_answer_becomes_an_ha_error(self):
+
+        class Html(BaseHTTPRequestHandler):
+
+            def do_GET(self):
+                body = b"<html>Sign in</html>"
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *args):
+                pass
+
+        server = HTTPServer(("127.0.0.1", 0), Html)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            base = f"http://127.0.0.1:{server.server_address[1]}"
+            with self.assertRaises(ha_client.HAError):
+                ha_client.list_entities(base, "TOKEN")
+        finally:
+            server.shutdown()
+            server.server_close()

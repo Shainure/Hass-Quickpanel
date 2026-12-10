@@ -7,8 +7,8 @@ install() mirrors stdout and stderr, so output reaches the file once it
 is enabled. set_enabled() opens or closes the file. Both the tray process
 and the panel process call it when the setting changes.
 
-The file is app.log in the app's cache folder (~/.cache/hass-companion on
-Linux, %LOCALAPPDATA%\\hass-companion on Windows).
+The file is app.log in the app's cache folder (~/.cache/hass-quickpanel on
+Linux, %LOCALAPPDATA%\\hass-quickpanel on Windows).
 """
 
 import os

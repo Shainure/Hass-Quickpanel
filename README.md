@@ -1,9 +1,11 @@
-# HASS Companion
+# HASS Quickpanel
 
 A small desktop companion for [Home Assistant](https://www.home-assistant.io/), built with PySide6. It runs on **Linux (KDE Plasma on Wayland)** and **Windows 11**.
 
 It is a cut-down take on [HASS.Agent](https://github.com/LAB02-Research/HASS.Agent), a Windows client for Home Assistant. HASS.Agent was the inspiration for the feature set; this project is not affiliated with it.
 
+> **Upgrading from HASS Companion?** See [Upgrading from HASS Companion](#upgrading-from-hass-companion). Your settings and login move automatically.
+>
 > **Status.** The Linux version is the tested one (CachyOS, Plasma 6.8, Qt 6.12). The Windows version is a proof of concept that has not been tested on real hardware yet. Both come from the same code: the parts that differ between the systems live in `src/backends/`.
 
 ## Purpose
@@ -17,12 +19,15 @@ It is a cut-down take on [HASS.Agent](https://github.com/LAB02-Research/HASS.Age
 - **Tray menu.** Right-click for: Open Home Assistant, Restore Default Size, Shortcuts and settings, Reload, and Quit. Reload restarts the app, so changes to the config file and to startup settings take effect. It is not a live reload: the panel closes and the shortcuts are registered again.
 - **Resizable panel.** Drag an edge to resize; the size is remembered. The tray panel cannot be resized from the taskbar's side, and a shortcut panel cannot be resized from the sides it is anchored to. Settings can also set the size exactly, restore the default size (900 × 650 px), or turn mouse resizing off.
 - **Persistent login.** The web session is kept between restarts.
+- **Export and restore settings.** Settings → Export settings writes one small JSON file with your shortcuts and options. Settings → Restore from file reads it back. The file works on Linux and Windows. You choose which parts to restore, and each part is restored on its own. Each entity shortcut can be ticked or left out. Shortcuts can be appended (the default: your existing shortcuts are kept, and duplicates are skipped) or overridden (all entity shortcuts are replaced by the ticked ones in the file). Before a restore changes anything, your saved settings are copied to a backup file in the `backups` folder of the settings folder (the newest 10 are kept). The access token is never included in exports or backups. If a restore would change the Home Assistant address while a token is set, the restore dialog warns first, shows the new address, and keeps Restore disabled for 3 seconds. You can tick "Clear my access token" to remove the token before the restore. A restore fills the Settings form, and nothing is saved until you press Save.
 - **Global shortcuts.** Bind a key combination to an action on an entity. They work while any other application has focus.
-  - Linux: shortcuts are registered by a small KWin script. `Ctrl+Alt+F1`–`F12` and `Ctrl+Alt+Backspace` are reserved by Linux and cannot be used.
+  - Linux: shortcuts are registered by a small KWin script. `Ctrl+Alt+F1` to `F12` and `Ctrl+Alt+Backspace` are reserved by Linux and cannot be used.
   - Windows: shortcuts are registered with Windows (`RegisterHotKey`). `Ctrl+Alt+Del` and `Win+L` are reserved by Windows and cannot be used.
 - **Redirects and plain http.** A redirect from Home Assistant is refused by default, because it would send your access token to wherever the redirect points. Settings has a checkbox to follow redirects (off by default, with a warning). Entering an `http://` address that is not on a private network warns you, because the token would travel unencrypted.
 - **Shortcut settings.** Choose a category, entity, and action, then press the key combination. The list of entities loads automatically when Settings opens. Categories are listed alphabetically.
-- **Duplicate keys.** Settings warns before you add a key combination that another program already uses, and asks whether to add it anyway. A key used by another HASS Companion shortcut is refused. Disabled panel shortcuts are not checked. Windows does not say which program owns a key.
+- **Failed shortcuts.** If a shortcut cannot reach Home Assistant, or Home Assistant answers with an error, or does not answer within 10 seconds, the app shows a notification naming the shortcut. A successful press shows nothing, because Home Assistant confirms the request was accepted, not that the device changed.
+- **Missing entities.** When the app starts, every 5 minutes, and when Settings loads the entity list, it checks each shortcut's entity. A shortcut whose entity Home Assistant does not have stays saved (also when imported) and is marked with a warning in Settings, but it is not registered until the entity exists again.
+- **Duplicate keys.** Settings warns before you add a key combination that another program already uses, and asks whether to add it anyway. A key used by another HASS Quickpanel shortcut is refused. Disabled panel shortcuts are not checked. Windows does not say which program owns a key.
 - **Cleanup (Linux).** Each time shortcuts are applied, the app removes shortcuts left behind by earlier versions and by bindings you deleted. KDE keeps every shortcut it has seen, so a leftover could otherwise block a key without any message.
 - **KWin restarts (Linux).** If KWin is restarted while the app runs, the app reloads its shortcuts (retrying while KWin starts) and stops the panel, so the next click opens a fresh one. Not yet checked on a real compositor restart.
 - **Supported categories and actions:**
@@ -57,13 +62,22 @@ Both systems need a Home Assistant instance. For normal use, signing in to Home 
 
 ## Install and run
 
+**Windows installers.** Two setup programs are published with each release:
+- `HASS-Quickpanel-Online-Setup-<version>.exe` is small. Setup downloads Python 3.12 and PySide6 while it installs (about 700 MB, several minutes, needs internet). Setup asks whether to download them, or to use a Python 3.12 already on this computer. If you choose your own Python, it must stay installed, because the program uses it.
+- `HASS-Quickpanel-Setup-<version>.exe` (about 170 MB) includes Python and PySide6, so it works without internet.
+
+Both install per user, without administrator rights, and both update an existing install in place. Settings and the login are kept. An update keeps the Python runtime that is already in place.
+
+Silent install for the online setup: `/RUNTIME=download` (default) or `/RUNTIME=existing /PYTHON="C:\path\to\python.exe"`.
+
+
 **Linux.** Run this from the repository folder. It checks the requirements, creates the Python environment, builds the layer-shell bridge and adds the application menu entry:
 
 ```sh
 ./install.sh
 ```
 
-Then start **HASS Companion** from the application menu, or run `./hass-companion`. To rebuild after changing `src/backends/linux/layershell_bridge.cpp`, run `./install.sh` again.
+Then start **HASS Quickpanel** from the application menu, or run `./hass-quickpanel`. To rebuild after changing `src/backends/linux/layershell_bridge.cpp`, run `./install.sh` again.
 
 **Windows.** Run this from the repository folder. It finds Python, checks for the Visual C++ runtime, creates the Python environment, installs the dependencies and adds a Start Menu entry:
 
@@ -71,20 +85,34 @@ Then start **HASS Companion** from the application menu, or run `./hass-companio
 install.cmd
 ```
 
-Then start **HASS Companion** from the Start menu, or run `hass-companion.cmd` (no console window). Use `hass-companion-debug.cmd` to see the app's output in a console. The app lives in the tray; the icon may be hidden behind the `^` arrow until you drag it onto the taskbar. To move it to another PC, copy the repository folder and run `install.cmd` there. Do not copy `.venv` between PCs.
+Then start **HASS Quickpanel** from the Start menu, or run `hass-quickpanel.cmd` (no console window). Use `hass-quickpanel-debug.cmd` to see the app's output in a console. The app lives in the tray; the icon may be hidden behind the `^` arrow until you drag it onto the taskbar. To move it to another PC, copy the repository folder and run `install.cmd` there. Do not copy `.venv` between PCs.
+
+## Upgrading from HASS Companion
+
+The app was called HASS Companion before. The first start of HASS Quickpanel moves what it needs once:
+
+- The settings file (shortcuts, Home Assistant address, options) moves to the new settings folder.
+- The window sizes move with it.
+- The browser's login data moves, so you stay signed in to the panel.
+- The autostart entry (Linux) or the Run entry (Windows) is renamed and keeps its enabled state.
+- The old menu and Start Menu entries are removed, and the old caches are deleted (they are rebuilt).
+
+A token saved in KWallet or Windows Credential Manager stays there under its old name, and the app keeps reading it from there. A token saved in the config file moves with that file. Nothing is deleted before it has been copied.
+
+If the old app is still running, the new one stops with a message. Quit HASS Companion from its tray menu, then start HASS Quickpanel again.
 
 ## Uninstall
 
 **Linux**
-1. Turn off "Start HASS Companion when I log in" in Settings, then quit the app from the tray menu.
-2. Delete the repository folder and `~/.local/share/applications/hass_companion.desktop`.
-3. Optional leftovers: `~/.config/hass-companion` (settings), `~/.cache/hass-companion` (cache and log), `~/.local/share/HASS Companion` (browser login data), the "HASS Companion" folder in KWallet (KWalletManager), and the `hcbind_*` entries in the `[kwin]` section of `~/.config/kglobalshortcutsrc`.
+1. Turn off "Start HASS Quickpanel when I log in" in Settings, then quit the app from the tray menu.
+2. Delete the repository folder and `~/.local/share/applications/hass_quickpanel.desktop`.
+3. Optional leftovers: `~/.config/hass-quickpanel` (settings), `~/.cache/hass-quickpanel` (cache and log), `~/.local/share/hass-quickpanel` (browser login data), the HASS entry in KWallet (KWalletManager, folder "HASS Companion", the token), and the `hcbind_*` entries in the `[kwin]` section of `~/.config/kglobalshortcutsrc`.
 
 **Windows**
-1. Turn off "Start HASS Companion when I log in" in Settings, then quit the app from the tray menu.
-2. Delete the repository folder and the Start Menu shortcut `HASS Companion` (in `%APPDATA%\Microsoft\Windows\Start Menu\Programs`).
+1. Turn off "Start HASS Quickpanel when I log in" in Settings, then quit the app from the tray menu.
+2. Delete the repository folder and the Start Menu shortcut `HASS Quickpanel` (in `%APPDATA%\Microsoft\Windows\Start Menu\Programs`).
 3. Remove the saved token, if you kept it in Credential Manager: `cmdkey /delete:HASSCompanion/HomeAssistantToken`.
-4. Optional leftovers: `%APPDATA%\hass-companion` (settings), `%LOCALAPPDATA%\hass-companion` (cache and log), `%LOCALAPPDATA%\HASS Companion` (browser login data), and the registry key `HKEY_CURRENT_USER\Software\HASS Companion` (window size).
+4. Optional leftovers: `%APPDATA%\hass-quickpanel` (settings), `%LOCALAPPDATA%\hass-quickpanel` (cache and log and browser data in `data`), and the registry key `HKEY_CURRENT_USER\Software\HASS Quickpanel` if present.
 
 ## Troubleshooting
 
@@ -96,9 +124,10 @@ For troubleshooting, turn on **Write a debug log file** in Settings → Behaviou
 
 | | Linux | Windows |
 |---|---|---|
-| Settings and shortcuts | `~/.config/hass-companion/config.json` (mode 600) | `%APPDATA%\hass-companion\config.json` (your user profile) |
-| Cache and log | `~/.cache/hass-companion` | `%LOCALAPPDATA%\hass-companion` |
-| Browser login data | `~/.local/share/HASS Companion` | `%LOCALAPPDATA%\HASS Companion` |
+| Settings and shortcuts | `~/.config/hass-quickpanel/config.json` (mode 600) | `%APPDATA%\hass-quickpanel\config.json` (your user profile) |
+| Window sizes | `~/.config/hass-quickpanel/state.ini` | `%APPDATA%\hass-quickpanel\state.ini` |
+| Cache and log | `~/.cache/hass-quickpanel` | `%LOCALAPPDATA%\hass-quickpanel` |
+| Browser login data | `~/.local/share/hass-quickpanel/webengine` | `%LOCALAPPDATA%\hass-quickpanel\data\webengine` |
 | Token, by default | KWallet | Windows Credential Manager |
 
 The settings file is outside the repository and is never committed.
@@ -136,6 +165,6 @@ This project was written with AI assistance (Claude Code). The author is lazy an
 
 Copyright (C) 2026 Shainure.
 
-HASS Companion is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. See [LICENSE](LICENSE).
+HASS Quickpanel is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. See [LICENSE](LICENSE).
 
 It is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.

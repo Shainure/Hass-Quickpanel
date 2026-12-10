@@ -19,6 +19,8 @@ LABEL = "KWallet"
 FILE_LABEL = "Config file (permissions 600)"
 UNAVAILABLE_HINT = "KWallet is not running"
 
+# The KWallet entry the token was saved under before the rename. They are
+# kept on purpose: changing them would make a saved token unreadable.
 APP_ID = "hass-companion"
 FOLDER = "HASS Companion"
 KEY = "ha_token"

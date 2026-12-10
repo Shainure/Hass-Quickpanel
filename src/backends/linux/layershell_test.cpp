@@ -12,7 +12,7 @@ int main(int argc, char *argv[])
 
     LayerShellQt::Shell::useLayerShell();
 
-    QLabel window("HASS Companion - Layer Shell Test");
+    QLabel window("HASS Quickpanel - Layer Shell Test");
     window.resize(900, 650);
 
     // Force creation of the native QWindow before accessing LayerShellQt.

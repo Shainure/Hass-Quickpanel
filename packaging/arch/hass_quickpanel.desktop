@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=HASS Quickpanel
+Comment=Home Assistant companion panel and shortcuts
+Exec=/usr/bin/hass-quickpanel
+Icon=hass-quickpanel
+Terminal=false
+StartupNotify=false
+Categories=Network;Utility;

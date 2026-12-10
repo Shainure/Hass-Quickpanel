@@ -19,3 +19,18 @@ def configure_app(app):
 
 def on_tray_start(exec_path, icon_path):
     """Called by the tray process on start. Nothing to keep up to date."""
+
+
+def migrate_legacy_entries():
+    """Remove the Start Menu shortcut the old name wrote (see migrate.py)."""
+
+    import os
+    from pathlib import Path
+
+    old = (
+        Path(os.environ.get("APPDATA", Path.home() / "AppData/Roaming"))
+        / "Microsoft" / "Windows" / "Start Menu" / "Programs"
+        / "HASS Companion.lnk"
+    )
+
+    old.unlink(missing_ok=True)

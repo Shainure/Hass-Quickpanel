@@ -1,7 +1,7 @@
-"""Creates the Start Menu entry for HASS Companion, with its icon.
+"""Creates the Start Menu entry for HASS Quickpanel, with its icon.
 
 Run by install.cmd with the virtual environment's Python. Everything here
-is optional: if it fails, the app still works from hass-companion.cmd.
+is optional: if it fails, the app still works from hass-quickpanel.cmd.
 """
 
 import os
@@ -12,17 +12,21 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 
-SVG = ROOT / "assets" / "hass-companion.svg"
+SVG = ROOT / "assets" / "hass-quickpanel.svg"
 
-CACHE_DIR = Path(os.environ["LOCALAPPDATA"]) / "hass-companion"
+CACHE_DIR = Path(os.environ["LOCALAPPDATA"]) / "hass-quickpanel"
 
-ICON = CACHE_DIR / "hass-companion.ico"
+ICON = CACHE_DIR / "hass-quickpanel.ico"
 
-SHORTCUT = (
+START_MENU = (
     Path(os.environ["APPDATA"])
     / "Microsoft" / "Windows" / "Start Menu" / "Programs"
-    / "HASS Companion.lnk"
 )
+
+SHORTCUT = START_MENU / "HASS Quickpanel.lnk"
+
+# The entry the old name created; removed when the new one is made.
+LEGACY_SHORTCUT = START_MENU / "HASS Companion.lnk"
 
 # Values are passed in the environment, so no path needs quoting.
 POWERSHELL = """
@@ -37,8 +41,14 @@ $link.Save()
 """
 
 
-def make_icon():
-    """Render the bundled SVG to an .ico. Returns True when it worked."""
+def make_icon(target=None):
+    """Render the bundled SVG to an .ico. Returns True when it worked.
+
+    The installer passes its own target; by default the icon goes to the
+    cache folder, where the Start Menu entry from install.cmd reads it.
+    """
+
+    target = Path(target) if target else ICON
 
     from PySide6.QtCore import Qt
     from PySide6.QtGui import QImage, QPainter
@@ -56,9 +66,9 @@ def make_icon():
     renderer.render(painter)
     painter.end()
 
-    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    target.parent.mkdir(parents=True, exist_ok=True)
 
-    return image.save(str(ICON))
+    return image.save(str(target))
 
 
 def make_shortcut(with_icon):
@@ -75,6 +85,8 @@ def make_shortcut(with_icon):
     )
 
     SHORTCUT.parent.mkdir(parents=True, exist_ok=True)
+
+    LEGACY_SHORTCUT.unlink(missing_ok=True)
 
     subprocess.run(
         ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",

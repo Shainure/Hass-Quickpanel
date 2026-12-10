@@ -13,6 +13,8 @@ LABEL = "Windows Credential Manager"
 FILE_LABEL = "Config file (plain text, your user profile only)"
 UNAVAILABLE_HINT = "Credential Manager is not available"
 
+# The names the token was saved under before the rename. They are kept on
+# purpose: changing them would make a saved token unreadable.
 TARGET = "HASSCompanion/HomeAssistantToken"
 
 USER_NAME = "hass-companion"

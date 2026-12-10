@@ -1,6 +1,6 @@
 """Layout and application constants shared by the tray and panel processes."""
 
-# Empty means the primary screen (Windows names screens like \\.\DISPLAY1).
+# Empty means the primary screen.
 TARGET_SCREEN = ""
 
 # Distance from the top edge of the screen to the panel and tray menu.
@@ -21,6 +21,9 @@ DEFAULT_HEIGHT = 650
 MIN_WIDTH = 400
 MIN_HEIGHT = 300
 
-APP_NAME = "HASS Companion"
-ORG_NAME = "HASS Companion"
+# Shown to the user (menus, windows, installer).
+APP_NAME = "HASS Quickpanel"
+
+# Name of the WebEngine profile. It only names the profile in Qt; the
+# storage folder is set explicitly (see panel.py), so this can stay.
 PROFILE_NAME = "HASSCompanion"

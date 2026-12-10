@@ -11,6 +11,25 @@ from PySide6.QtGui import QCursor, QIcon
 from PySide6.QtWidgets import QSystemTrayIcon
 
 
+# The icon that notify() shows balloons from: the last one created.
+_current = None
+
+
+def notify(title, text):
+    """Show a balloon from the tray icon. Does nothing without an icon."""
+
+    if _current is None:
+        print(f"Notification not shown (no tray icon): {title}: {text}", flush=True)
+        return
+
+    _current._icon.showMessage(
+        title,
+        text,
+        QSystemTrayIcon.MessageIcon.Warning,
+        8000,
+    )
+
+
 class TrayItem(QObject):
 
     activated = Signal(int, int)
@@ -26,6 +45,9 @@ class TrayItem(QObject):
         icon = QIcon(icon_path)
 
         self._icon = QSystemTrayIcon(icon, self)
+
+        global _current
+        _current = self
 
         self._icon.setToolTip(title)
 

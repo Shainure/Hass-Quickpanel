@@ -2,8 +2,9 @@
 
 import json
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
 
-from PySide6.QtCore import QObject, QSettings, Qt, Signal
+from PySide6.QtCore import QObject, Qt, Signal
 from PySide6.QtGui import QGuiApplication, QIcon, QKeySequence
 from constants import (
     DEFAULT_HEIGHT,
@@ -12,6 +13,7 @@ from constants import (
     MIN_WIDTH,
 )
 from PySide6.QtWidgets import (
+    QFileDialog,
     QAbstractItemView,
     QApplication,
     QButtonGroup,
@@ -43,12 +45,15 @@ from PySide6.QtWidgets import (
 
 import ha_client
 import browser_flags
+import config_transfer
+import state
+import transfer_dialog
+import version
+from transfer_dialog import ExportDialog, ImportDialog
 from backends import hotkeys as hotkey_backend
-from backends import info, secret_store
+from backends import info, paths, secret_store
 
 
-ORG_NAME = "HASS Companion"
-APP_NAME = "HASS Companion"
 
 DEFAULT_SIZE = (784, 720)
 MIN_SIZE = (560, 420)
@@ -74,15 +79,21 @@ class _Signals(QObject):
 
 class SettingsDialog(QDialog):
 
-    def __init__(self, config, on_save, parent=None):
+    def __init__(self, config, on_save, parent=None, on_entities=None):
 
         super().__init__(parent)
 
-        self.setWindowTitle("HASS Companion Settings")
+        self.setWindowTitle("HASS Quickpanel Settings")
         self.setWindowIcon(QApplication.windowIcon())
         self.setMinimumSize(*MIN_SIZE)
 
         self._on_save = on_save
+
+        # Told the entity ids Home Assistant has, after each successful load.
+        self._on_entities = on_entities
+
+        # entity ids from the last successful load; None until one worked.
+        self._known_ids = None
 
         self._config_url = config["ha_url"]
         self._config_token = config["token"]
@@ -148,15 +159,24 @@ class SettingsDialog(QDialog):
 
         self.save_button = QPushButton("Save")
         self.cancel_button = QPushButton("Cancel")
+        self.export_button = QPushButton("Export settings...")
+        self.import_button = QPushButton("Restore from file...")
 
         buttons = QHBoxLayout()
+        buttons.addWidget(self.export_button)
+        buttons.addWidget(self.import_button)
         buttons.addStretch(1)
         buttons.addWidget(self.cancel_button)
         buttons.addWidget(self.save_button)
 
+        version_label = QLabel(version.label())
+        version_label.setStyleSheet("color: gray; font-size: small;")
+        version_label.setAlignment(Qt.AlignmentFlag.AlignRight)
+
         layout = QVBoxLayout(self)
         layout.addWidget(scroll, 1)
         layout.addWidget(self.status)
+        layout.addWidget(version_label)
         layout.addLayout(buttons)
 
         self._wire()
@@ -554,7 +574,7 @@ class SettingsDialog(QDialog):
         memory_row.addStretch(1)
 
         self.autostart_check = QCheckBox(
-            "Start HASS Companion when I log in"
+            "Start HASS Quickpanel when I log in"
         )
         self.autostart_check.setChecked(
             behaviour.get("start_with_system", False)
@@ -566,8 +586,8 @@ class SettingsDialog(QDialog):
         self.resize_check.setChecked(behaviour.get("resize_enabled", True))
 
         # The panel's size, also settable here. It starts from the size the
-        # panel was last left at; it is kept in QSettings.
-        remembered = QSettings(ORG_NAME, APP_NAME)
+        # panel was last left at; it is kept in the state file.
+        remembered = state.open_settings()
 
         self.width_spin = QSpinBox()
         self.width_spin.setRange(MIN_WIDTH, 8000)
@@ -646,6 +666,8 @@ class SettingsDialog(QDialog):
             button.toggled.connect(self._update_dirty)
         self.save_button.clicked.connect(self._save)
         self.cancel_button.clicked.connect(self.reject)
+        self.export_button.clicked.connect(self._export_settings)
+        self.import_button.clicked.connect(self._import_settings)
         self.url_edit.textChanged.connect(self._update_dirty)
         self.token_edit.textChanged.connect(self._update_dirty)
         self.storage_combo.currentIndexChanged.connect(self._update_dirty)
@@ -680,7 +702,7 @@ class SettingsDialog(QDialog):
 
     def _restore_size(self):
 
-        settings = QSettings(ORG_NAME, APP_NAME)
+        settings = state.open_settings()
 
         width = settings.value("settings/width", DEFAULT_SIZE[0], type=int)
         height = settings.value("settings/height", DEFAULT_SIZE[1], type=int)
@@ -694,7 +716,7 @@ class SettingsDialog(QDialog):
 
     def _remember_size(self):
 
-        settings = QSettings(ORG_NAME, APP_NAME)
+        settings = state.open_settings()
 
         settings.setValue("settings/width", self.width())
         settings.setValue("settings/height", self.height())
@@ -924,6 +946,18 @@ class SettingsDialog(QDialog):
             item["entity_id"]: item for item in entities
         }
 
+        # Only a list from the saved server may change live shortcuts. A list
+        # from an address typed in the form is shown, but not applied.
+        saved_server = (
+            self.url_edit.text().strip() == self._config_url
+            and self.token_edit.text().strip() == self._config_token
+        )
+
+        self._known_ids = set(self._entities) if saved_server else None
+
+        if saved_server and self._on_entities is not None:
+            self._on_entities(self._known_ids)
+
         previous = self.category_combo.currentData()
 
         self.category_combo.blockSignals(True)
@@ -951,9 +985,31 @@ class SettingsDialog(QDialog):
 
         self._refresh_entities()
 
-        self.status.setText(
-            f"{len(entities)} entities loaded."
-        )
+        self._render_table()
+
+        missing = self._missing_bindings()
+
+        if missing:
+            self.status.setText(
+                f"{len(entities)} entities loaded. {len(missing)} shortcut(s) "
+                "point at entities Home Assistant does not have; they are "
+                "not registered until those entities exist."
+            )
+        else:
+            self.status.setText(
+                f"{len(entities)} entities loaded."
+            )
+
+    def _missing_bindings(self):
+        """Bindings whose entity the last successful load did not list."""
+
+        if self._known_ids is None:
+            return []
+
+        return [
+            binding for binding in self._bindings
+            if binding["entity"] not in self._known_ids
+        ]
 
     def _on_failed(self, message):
 
@@ -1227,13 +1283,15 @@ class SettingsDialog(QDialog):
             except (KeyError, IndexError):
                 action_text = binding["action"]
 
-            self.table.setItem(
-                row,
-                0,
-                QTableWidgetItem(
-                    f"{binding['name']}   ({binding['entity']})"
-                ),
+            name_item = QTableWidgetItem(
+                f"{binding['name']}   ({binding['entity']})"
             )
+
+            if self._known_ids is not None and binding["entity"] not in self._known_ids:
+                name_item.setText("⚠  " + name_item.text())
+                name_item.setToolTip(MISSING_TIP)
+
+            self.table.setItem(row, 0, name_item)
             self.table.setItem(row, 1, QTableWidgetItem(action_text))
             self.table.setItem(
                 row,
@@ -1385,6 +1443,13 @@ class SettingsDialog(QDialog):
 
     def _save(self):
 
+        url = self.url_edit.text().strip()
+
+        if url and not ha_client.is_web_address(url):
+
+            self.status.setText(ha_client.ADDRESS_ERROR)
+            return
+
         if not self._confirm_plain_http():
             return
 
@@ -1432,8 +1497,268 @@ class SettingsDialog(QDialog):
 
         self.status.setText("Saved.")
 
+    # --------------------------------------------------------
+    # Export and import (see config_transfer.py)
+    # --------------------------------------------------------
+
+    def _export_settings(self):
+
+        ExportDialog(self._state(), info.NAME, self).exec()
+
+    def _import_settings(self):
+
+        path, _ = QFileDialog.getOpenFileName(
+            self,
+            "Restore from file",
+            "",
+            "JSON files (*.json)",
+        )
+
+        if not path:
+            return
+
+        try:
+
+            text = transfer_dialog.read_file(path, config_transfer.MAX_BYTES)
+
+            parsed = config_transfer.parse_import(
+                text,
+                hotkey_backend.reserved_reason,
+                _key_problem,
+            )
+
+        except (OSError, ValueError) as exc:
+
+            transfer_dialog.warn(self, str(exc))
+            return
+
+        dialog = ImportDialog(
+            parsed,
+            self._known_ids,
+            self,
+            current_url=self.url_edit.text().strip(),
+            current_token=self.token_edit.text().strip(),
+        )
+
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return
+
+        # Back up the saved settings first, so a restore can be undone.
+        try:
+            backup = config_transfer.write_backup(
+                json.loads(self._saved_state),
+                info.NAME,
+                paths.CONFIG_DIR / "backups",
+                datetime.now(),
+            )
+        except (OSError, config_transfer.TransferError) as exc:
+            transfer_dialog.warn(
+                self,
+                f"Could not save a backup of your settings, so nothing was "
+                f"restored: {exc}",
+            )
+            return
+
+        self.apply_imported(
+            parsed,
+            dialog.selected,
+            dialog.override,
+            dialog.picked,
+            clear_token=dialog.clear_token,
+        )
+
+        self.status.setText(
+            "Restored. The settings from before this restore are in "
+            f"{backup}. Press Save to keep the changes."
+        )
+
+    def apply_imported(self, parsed, selected, override, picked=None, clear_token=False):
+        """Fill the form with the chosen parts of an import. Save stores them.
+
+        The token is never part of an import, so it is not touched here.
+        """
+
+        sections = parsed.sections
+        notes = []
+
+        if "connection" in selected and "connection" in sections:
+
+            connection = sections["connection"]
+
+            if connection["ha_url"] is not None:
+                self.url_edit.setText(connection["ha_url"])
+
+            # Turning redirects on asks first (see _confirm_redirects).
+            self.redirect_check.setChecked(connection["follow_redirects"])
+
+            if clear_token:
+                self.token_edit.setText("")
+
+        if "shortcuts" in selected and "shortcuts" in sections:
+
+            items = sections["shortcuts"]
+
+            if picked is not None:
+                items = [items[index] for index in picked]
+
+            self._import_shortcuts(items, override, notes)
+
+        if "panel" in selected and sections.get("panel") is not None:
+
+            self._panel = dict(sections["panel"])
+
+            self._load_panel_controls()
+
+        if "behaviour" in selected and "behaviour" in sections:
+            self._import_behaviour(sections["behaviour"])
+
+        if "panel_size" in selected and "panel_size" in sections:
+
+            size = sections["panel_size"]
+
+            self.width_spin.setValue(_within(size["width"], self.width_spin))
+            self.height_spin.setValue(_within(size["height"], self.height_spin))
+
+        if "this_computer" in selected and "this_computer" in sections:
+            self._import_this_computer(sections["this_computer"], notes)
+
+        self._clear_form()
+        self._render_table()
+        self._update_dirty()
+
+        if notes:
+
+            QMessageBox.information(
+                self,
+                "Restore from file",
+                "Some items were not imported:\n\n" + "\n".join(notes),
+            )
+
+    def _import_shortcuts(self, incoming, override, notes):
+        """Append the file's shortcuts, or override all entity shortcuts.
+
+        Append never changes a shortcut that is already set: a shortcut for the
+        same entity and action is a duplicate and is skipped, and so are keys
+        that another shortcut already uses. Override first removes every entity
+        shortcut, so the file's shortcuts are the only ones left."""
+
+        if override:
+            self._bindings = []
+
+        for item in incoming:
+
+            duplicate = next(
+                (
+                    existing for existing in self._bindings
+                    if existing["entity"] == item["entity"]
+                    and existing["action"] == item["action"]
+                ),
+                None,
+            )
+
+            if duplicate is not None:
+                notes.append(
+                    f"{item['name']}: already has a shortcut for this action; "
+                    f"kept the one you have ({duplicate['keys']})."
+                )
+                continue
+
+            clash = self._keys_in_use(item["keys"])
+
+            if clash:
+                notes.append(
+                    f"{item['name']}: {item['keys']} is already used by "
+                    f"{clash['name']}; skipped."
+                )
+                continue
+
+            owners = hotkey_backend.external_owners(item["keys"])
+
+            if owners:
+                notes.append(
+                    f"{item['name']}: {item['keys']} is also used by "
+                    f"{', '.join(owners)}. It may not work."
+                )
+
+            self._bindings.append(dict(item))
+
+    def _import_behaviour(self, behaviour):
+
+        if "unload_when_hidden" in behaviour:
+            self.unload_check.setChecked(behaviour["unload_when_hidden"])
+
+        if "unload_delay" in behaviour:
+            self.unload_delay.setValue(behaviour["unload_delay"])
+
+        outside = behaviour.get("close_on_outside", {})
+
+        if "tray" in outside:
+            self.outside_tray.setChecked(outside["tray"])
+
+        if "shortcut" in outside:
+            self.outside_shortcut.setChecked(outside["shortcut"])
+
+        if "resize_enabled" in behaviour:
+            self.resize_check.setChecked(behaviour["resize_enabled"])
+
+        if "shortcut_screen" in behaviour:
+            index = self.shortcut_screen.findData(behaviour["shortcut_screen"])
+            if index >= 0:
+                self.shortcut_screen.setCurrentIndex(index)
+
+        if "limit_browser_memory" in behaviour:
+            self.memory_check.setChecked(behaviour["limit_browser_memory"])
+
+        if "browser_memory_mb" in behaviour:
+            self.memory_mb.setValue(behaviour["browser_memory_mb"])
+
+    def _import_this_computer(self, values, notes):
+
+        if self.taskbar_row is not None:
+
+            if "taskbar_edge" in values:
+                index = self.taskbar_edge.findData(values["taskbar_edge"])
+                if index >= 0:
+                    self.taskbar_edge.setCurrentIndex(index)
+
+            if "taskbar_thickness" in values:
+                self.taskbar_thickness.setValue(values["taskbar_thickness"])
+
+        if "target_screen" in values:
+
+            index = self.pinned_screen.findData(values["target_screen"])
+
+            if index >= 0:
+                self.pinned_screen.setCurrentIndex(index)
+            else:
+                notes.append(
+                    f"The screen {values['target_screen']} is not connected "
+                    "here, so the pinned screen was not changed."
+                )
+
     def closeEvent(self, event):
 
         self._executor.shutdown(wait=False, cancel_futures=True)
 
         super().closeEvent(event)
+
+
+MISSING_TIP = (
+    "Home Assistant does not have this entity, so the shortcut is not "
+    "registered. It stays saved and starts working once the entity exists."
+)
+
+
+def _key_problem(keys):
+    """Why keys cannot be a shortcut at all, or None."""
+
+    if QKeySequence(keys).isEmpty():
+        return "not a key combination."
+
+    return None
+
+
+def _within(value, spin):
+    """value limited to the spin box's range."""
+
+    return max(spin.minimum(), min(value, spin.maximum()))

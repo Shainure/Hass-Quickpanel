@@ -1,4 +1,4 @@
-"""The parts of HASS Companion that differ between operating systems.
+"""The parts of HASS Quickpanel that differ between operating systems.
 
 The rest of the code (the tray process, the panel process, Settings, the
 Home Assistant client) is shared and only talks to the modules below. Each
@@ -9,7 +9,8 @@ of the two backends, linux/ and windows/, provides the same names:
                    and unload(); reserved_reason(keys); external_owners(keys)
     tray           TrayItem(item_id, title, icon_path) with the signals
                    activated(x, y), secondary_activated(x, y) and
-                   context_requested(x, y)
+                   context_requested(x, y); notify(title, text) shows a
+                   desktop notice
     window         configure_window(qwindow, screen, left_margin, top_margin,
                    on_demand_keyboard); PANEL_FLAGS and MENU_FLAGS;
                    allow_foreground();

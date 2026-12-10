@@ -1,7 +1,5 @@
 """First-run dialog that asks for the Home Assistant address."""
 
-from urllib.parse import urlparse
-
 from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
@@ -57,13 +55,9 @@ class UrlDialog(QDialog):
 
     def _validate(self):
 
-        parsed = urlparse(self.url())
+        if not ha_client.is_web_address(self.url()):
 
-        if parsed.scheme not in ("http", "https") or not parsed.netloc:
-
-            self.error.setText(
-                "Enter a full address starting with http:// or https://"
-            )
+            self.error.setText(ha_client.ADDRESS_ERROR)
             return
 
         if ha_client.plain_http_risk(self.url()):

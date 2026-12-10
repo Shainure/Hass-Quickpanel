@@ -15,7 +15,7 @@ BACKENDS = helpers.SRC / "backends"
 REQUIRED = {
     "paths": {"CONFIG_DIR", "CACHE_DIR"},
     "hotkeys": {"Hotkeys", "reserved_reason", "external_owners"},
-    "tray": {"TrayItem"},
+    "tray": {"TrayItem", "notify"},
     "window": {
         "configure_window", "PANEL_FLAGS", "MENU_FLAGS", "allow_foreground",
         "kill_process_tree",

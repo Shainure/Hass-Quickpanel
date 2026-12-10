@@ -28,10 +28,8 @@ from PySide6.QtCore import (
     QEvent,
     QObject,
     QPoint,
-    QSettings,
     Signal,
     Slot,
-    QStandardPaths,
     QTimer,
     QUrl,
     Qt,
@@ -70,17 +68,17 @@ from constants import (
     EDGE_MARGIN,
     MIN_HEIGHT,
     MIN_WIDTH,
-    ORG_NAME,
     PROFILE_NAME,
     RESIZE_BORDER,
     TARGET_SCREEN,
 )
-from backends import info
+from backends import info, paths
 from backends import window as window_backend
 import ha_client
+import state
 
 
-FALLBACK_ICON = Path(__file__).resolve().parent.parent / "assets" / "hass-companion.svg"
+FALLBACK_ICON = Path(__file__).resolve().parent.parent / "assets" / "hass-quickpanel.svg"
 
 # Settings received from the tray process. The token never reaches here.
 app_config = config.default_config()
@@ -91,7 +89,6 @@ app = QApplication(sys.argv)
 app.setApplicationName(APP_NAME)
 info.configure_app(app)
 app.setApplicationDisplayName(APP_NAME)
-app.setOrganizationName(ORG_NAME)
 app.setQuitOnLastWindowClosed(False)
 app.setWindowIcon(QIcon(str(FALLBACK_ICON)))
 
@@ -101,10 +98,7 @@ app.setWindowIcon(QIcon(str(FALLBACK_ICON)))
 # ============================================================
 
 
-settings = QSettings(
-    ORG_NAME,
-    APP_NAME,
-)
+settings = state.open_settings()
 
 
 # ============================================================
@@ -112,11 +106,7 @@ settings = QSettings(
 # ============================================================
 
 
-data_location = QStandardPaths.writableLocation(
-    QStandardPaths.StandardLocation.AppDataLocation
-)
-
-webengine_path = Path(data_location) / "webengine"
+webengine_path = paths.DATA_DIR / "webengine"
 
 webengine_path.mkdir(
     parents=True,
@@ -292,7 +282,7 @@ window.resize(
 # Load Home Assistant
 # ============================================================
 
-if app_config["ha_url"]:
+if ha_client.is_web_address(app_config["ha_url"]):
 
     window.setUrl(
         QUrl(app_config["ha_url"])
@@ -1106,7 +1096,10 @@ def apply_config(new_config):
     )
     resize_overlay.update_mask()
 
-    if app_config["ha_url"] and app_config["ha_url"] != old_url:
+    if (
+        ha_client.is_web_address(app_config["ha_url"])
+        and app_config["ha_url"] != old_url
+    ):
 
         window.setUrl(QUrl(app_config["ha_url"]))
 

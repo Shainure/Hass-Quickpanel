@@ -1,5 +1,5 @@
 @echo off
-rem Installs HASS Companion: the Python environment, the dependencies and a
+rem Installs HASS Quickpanel: the Python environment, the dependencies and a
 rem Start Menu entry. Run it from the repository folder.
 cd /d "%~dp0"
 
@@ -31,5 +31,5 @@ if errorlevel 1 (
 ".venv\Scripts\python.exe" src\backends\windows\install_shortcut.py
 
 echo.
-echo Done. Start HASS Companion from the Start menu, or run hass-companion.cmd
-echo Run hass-companion-debug.cmd instead to see its output in this window.
+echo Done. Start HASS Quickpanel from the Start menu, or run hass-quickpanel.cmd
+echo Run hass-quickpanel-debug.cmd instead to see its output in this window.
