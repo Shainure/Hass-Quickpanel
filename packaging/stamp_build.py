@@ -22,6 +22,10 @@ FOLDERS = ("src", "assets")
 # The file this script writes. It is never part of the hash.
 STAMP_FILE = "build_info.py"
 
+# Made by build.ps1 from the logo, not kept in the repo. Left out of the hash
+# so the Windows build and the source archive give the same identifier.
+GENERATED = {"hass-quickpanel.ico"}
+
 
 def shipped_files(root):
     """(relative path with forward slashes, path) for every shipped file, sorted."""
@@ -31,7 +35,7 @@ def shipped_files(root):
 
     for folder in FOLDERS:
         for path in (root / folder).rglob("*"):
-            if not path.is_file() or "__pycache__" in path.parts or path.name == STAMP_FILE:
+            if not path.is_file() or "__pycache__" in path.parts or path.name in {STAMP_FILE, *GENERATED}:
                 continue
             found.append((path.relative_to(root).as_posix(), path))
 

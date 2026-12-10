@@ -43,6 +43,11 @@ class ContentHash(unittest.TestCase):
         (self.root / "src" / "__pycache__" / "app.cpython-312.pyc").write_bytes(b"x")
         self.assertEqual(before, stamp_build.content_hash(self.root))
 
+    def test_the_generated_icon_is_not_part_of_the_hash(self):
+        before = stamp_build.content_hash(self.root)
+        (self.root / "assets" / "hass-quickpanel.ico").write_bytes(b"icon")
+        self.assertEqual(before, stamp_build.content_hash(self.root))
+
     def test_the_hash_is_seven_hex_digits(self):
         value = stamp_build.content_hash(self.root)
         self.assertEqual(len(value), 7)

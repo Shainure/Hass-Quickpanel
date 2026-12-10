@@ -184,7 +184,7 @@ if (-not $Iscc -or -not (Test-Path $Iscc)) {
 function Write-BuildStamp([string]$StageRoot, [string]$CounterFile) {
     $Files = foreach ($Folder in @("src", "assets")) {
         Get-ChildItem -Path (Join-Path $StageRoot $Folder) -Recurse -File |
-            Where-Object { $_.FullName -notmatch '\\__pycache__\\' -and $_.Name -ne "build_info.py" }
+            Where-Object { $_.FullName -notmatch '\\__pycache__\\' -and $_.Name -notin @("build_info.py", "hass-quickpanel.ico") }
     }
 
     $Hashes = @{}
