@@ -4,8 +4,6 @@ A small desktop companion for [Home Assistant](https://www.home-assistant.io/), 
 
 It is a cut-down take on [HASS.Agent](https://github.com/LAB02-Research/HASS.Agent), a Windows client for Home Assistant. HASS.Agent was the inspiration for the feature set; this project is not affiliated with it.
 
-> **Upgrading from HASS Companion?** See [Upgrading from HASS Companion](#upgrading-from-hass-companion). Your settings and login move automatically.
->
 > **Status.** The Linux version is the tested one (CachyOS, Plasma 6.8, Qt 6.12). The Windows version is a proof of concept that has not been tested on real hardware yet. Both come from the same code: the parts that differ between the systems live in `src/backends/`.
 
 ## Purpose
@@ -87,20 +85,6 @@ install.cmd
 ```
 
 Then start **HASS Quickpanel** from the Start menu, or run `hass-quickpanel.cmd` (no console window). Use `hass-quickpanel-debug.cmd` to see the app's output in a console. The app lives in the tray; the icon may be hidden behind the `^` arrow until you drag it onto the taskbar. To move it to another PC, copy the repository folder and run `install.cmd` there. Do not copy `.venv` between PCs.
-
-## Upgrading from HASS Companion
-
-The app was called HASS Companion before. The first start of HASS Quickpanel moves what it needs once:
-
-- The settings file (shortcuts, Home Assistant address, options) moves to the new settings folder.
-- The window sizes move with it.
-- The browser's login data moves, so you stay signed in to the panel.
-- The autostart entry (Linux) or the Run entry (Windows) is renamed and keeps its enabled state.
-- The old menu and Start Menu entries are removed, and the old caches are deleted (they are rebuilt).
-
-A token saved in KWallet or Windows Credential Manager stays there under its old name, and the app keeps reading it from there. A token saved in the config file moves with that file. Nothing is deleted before it has been copied.
-
-If the old app is still running, the new one stops with a message. Quit HASS Companion from its tray menu, then start HASS Quickpanel again.
 
 ## Uninstall
 
